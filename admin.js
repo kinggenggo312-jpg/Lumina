@@ -36,6 +36,7 @@ window.tab=async k=>{
   cats=(await F.getDocs(F.collection(db,"categories"))).docs.map(d=>({id:d.id,...d.data()}));
   SETS=(await F.getDocs(F.collection(db,"sets"))).docs.map(d=>({id:d.id,...d.data()}));
   if(k=="import")return renderImport($("#c"),SETS,sn);
+  if(k=="stats")return stats();
   const s=await F.getDocs(F.collection(db,k));
   D=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));
   const TL={pg:"PG",pgk:"PG kompleks",bs:"Benar/Salah",essay:"Essay"};
@@ -129,3 +130,14 @@ window.pickSet=id=>{qsel=id;tab("questions")};
 window.del=async id=>{
   if(confirm("Hapus item ini?")){await F.deleteDoc(F.doc(db,cur,id));tab(cur)}
 };
+
+// Statistik ringkas (jumlah data); riwayat tiap pengguna bersifat pribadi sehingga tidak ditampilkan
+async function stats(){
+  const n=async(c,...w)=>(await F.getCountFromServer(w.length?F.query(F.collection(db,c),...w):F.collection(db,c))).data().count;
+  $("#c").innerHTML='<p class="empty">Memuat statistik…</p>';
+  try{
+    const[u,c,m,st,q,k,b,e]=await Promise.all([n("users"),n("categories"),n("materials"),n("sets"),n("questions"),n("questions",F.where("type","==","pgk")),n("questions",F.where("type","==","bs")),n("questions",F.where("type","==","essay"))]);
+    const box=(v,l)=>`<div><b>${v}</b><small>${l}</small></div>`;
+    $("#c").innerHTML=`<h2>Statistik</h2><div class="sum">${box(u,"Pengguna")}${box(c,"Kategori")}${box(m,"Materi")}${box(st,"Set soal")}${box(q,"Soal")}</div><h3>Jenis soal</h3><div class="sum">${box(q-k-b-e,"Pilihan ganda")}${box(k,"PG kompleks")}${box(b,"Benar/Salah")}${box(e,"Essay")}</div>`;
+  }catch(err){$("#c").innerHTML=`<p class="empty">Gagal memuat: ${esc(err.message)}</p>`}
+}

@@ -92,3 +92,7 @@ code{font-family:ui-monospace,Menlo,Consolas,monospace}
 .qi{display:block;max-width:100%;height:auto;margin:8px 0;border:1px solid var(--line);border-radius:10px;background:#fff}
 .warn{color:var(--bad);font-weight:700}
 input.sel{width:22px;height:22px;float:left;margin:2px 10px 0 0}
+.sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:8px;margin:12px 0}
+.sum div{background:var(--sf);border:1px solid var(--line);border-radius:12px;padding:12px 8px;text-align:center}
+.sum b{display:block;font-size:1.5rem;line-height:1.2;color:var(--pri)}
+.done{color:var(--ok);font-weight:700}

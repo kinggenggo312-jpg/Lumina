@@ -1,6 +1,6 @@
 import{auth,db,F,login,signOut,onAuthStateChanged,$,esc,embed,ensureUser}from"./firebase.js";
 import{rich,typeset}from"./rich.js";
-let U,isAdmin=false,cats=[],stack=[],M={},SS={};
+let U,isAdmin=false,cats=[],stack=[],M={},SS={},PR={};
 const v=h=>{$("#v").innerHTML=h;typeset($("#v"))};
 const col=(...p)=>F.collection(db,...p);
 const list=async(n,id)=>(await F.getDocs(F.query(col(n),F.where("category","==",id),F.where("status","==","terbit")))).docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.order||0)-(b.order||0));
@@ -21,7 +21,7 @@ onAuthStateChanged(auth,async u=>{
   if(!u){stack=[];return}
   if(!$("#v").innerHTML.trim())v(empty("Memuat…"));
   try{
-    const[r,s]=await Promise.all([ensureUser(u),F.getDocs(col("categories"))]);
+    const[r,s,pg]=await Promise.all([ensureUser(u),F.getDocs(col("categories")),F.getDocs(col("users",u.uid,"progress"))]);PR={};pg.forEach(d=>PR[d.id]=1);
     isAdmin=r=="admin";cats=s.docs.map(d=>({id:d.id,...d.data()}));
     home();
   }catch(e){v(empty("Gagal memuat. Periksa koneksi internet.")+`<button class="p" onclick="location.reload()">Coba lagi</button>`)}
@@ -42,15 +42,15 @@ window.home=()=>{
 window.mats=async id=>{
   const L=await list("materials",id);M=Object.fromEntries(L.map(m=>[m.id,m]));
   const T=[["teks","Teks"],["pdf","PDF"],["video","Video"]];
-  v(`${bk("home()")}<h2>Materi</h2>`+(L.length?T.map(([t,n])=>`<button class="c go" onclick="matType('${id}','${t}')"><span class="t"><b>${n}</b><small>${L.filter(m=>m.type==t).length} materi</small></span><span class="ch">›</span></button>`).join(""):empty("Belum ada materi di bab ini.")));
+  v(`${bk("home()")}<h2>Materi</h2>`+(L.length?T.map(([t,n])=>`<button class="c go" onclick="matType('${id}','${t}')"><span class="t"><b>${n}</b><small>${L.filter(m=>m.type==t).length} materi · ${L.filter(m=>m.type==t&&PR[m.id]).length} selesai</small></span><span class="ch">›</span></button>`).join(""):empty("Belum ada materi di bab ini.")));
 };
 window.matType=(id,t)=>{
   const L=Object.values(M).filter(m=>m.type==t);
-  v(`${bk(`mats('${id}')`)}<h2>${{teks:"Teks",pdf:"PDF",video:"Video"}[t]}</h2>`+(L.map((m,i)=>`<button class="c go" onclick="mat('${m.id}','${id}')"><span class="t"><b>${i+1}. ${esc(m.title)}</b><small>${dt(m.createdAt)}</small></span><span class="ch">›</span></button>`).join("")||empty("Belum ada materi jenis ini.")));
+  v(`${bk(`mats('${id}')`)}<h2>${{teks:"Teks",pdf:"PDF",video:"Video"}[t]}</h2>`+(L.map((m,i)=>`<button class="c go" onclick="mat('${m.id}','${id}')"><span class="t"><b>${i+1}. ${esc(m.title)}</b><small>${PR[m.id]?'<span class="done">Selesai</span> · ':""}${dt(m.createdAt)}</small></span><span class="ch">›</span></button>`).join("")||empty("Belum ada materi jenis ini.")));
 };
 window.mat=(mid,cid)=>{
   const m=M[mid];
-  v(`${bk(`matType('${cid}','${m.type}')`,"Daftar materi")}<article><h3>${esc(m.title)}</h3>${m.createdAt?`<small>Diunggah ${dt(m.createdAt)}</small>`:""}${m.type=="teks"?`<div>${rich(m.body)}</div>`:`<iframe src="${esc(embed(m))}" allowfullscreen></iframe>`}</article>`);
+  v(`${bk(`matType('${cid}','${m.type}')`,"Daftar materi")}<article><h3>${esc(m.title)}</h3>${m.createdAt?`<small>Diunggah ${dt(m.createdAt)}</small>`:""}${m.type=="teks"?`<div>${rich(m.body)}</div>`:`<iframe src="${esc(embed(m))}" allowfullscreen></iframe>`}</article><button class="${PR[mid]?"":"p"}" style="width:100%;margin-top:12px" onclick="toggleDone('${mid}','${cid}')">${PR[mid]?"Selesai · ketuk untuk batalkan":"Tandai selesai"}</button>`);
 };
 
 window.sets=async id=>{
@@ -107,7 +107,7 @@ window.quiz=async(sid,cid)=>{
 
 window.hist=async()=>{
   const s=await F.getDocs(F.query(col("users",U.uid,"attempts"),F.orderBy("at","desc"),F.limit(30)));
-  v(`${bk("home()")}<h2>Riwayat</h2>`+(s.size?s.docs.map(d=>{const a=d.data(),c=cats.find(x=>x.id==a.cat);
+  v(`${bk("home()")}<h2>Riwayat</h2>${summary(s)}`+(s.size?s.docs.map(d=>{const a=d.data(),c=cats.find(x=>x.id==a.cat);
     return`<div class="c hi"><span class="badge ${a.score>=70?"ok":"no"}">${a.score}</span><div class="t"><b>${esc(c?.name||"Bab dihapus")}${a.name?" · "+esc(a.name):""}</b><small>${a.ok}/${a.total} benar · ${fmt(a.sec)} · ${new Date(a.at).toLocaleDateString("id-ID",{day:"numeric",month:"short"})}</small></div><button class="d" onclick="delHist('${d.id}')">Hapus</button></div>`}).join("")+`<button class="dg" onclick="delAll()">Hapus semua riwayat</button>`:empty("Belum ada riwayat. Kerjakan latihan pertamamu."))+`<button class="dg" onclick="resetProg()">Reset progres soal</button>`);
 };
 window.delHist=async id=>{
@@ -126,3 +126,24 @@ window.resetProg=async()=>{
   alert("Progres soal sudah direset.");
   hist();
 };
+
+// Tandai materi selesai (disimpan per pengguna)
+window.toggleDone=async(mid,cid)=>{
+  const r=F.doc(db,"users",U.uid,"progress",mid);
+  try{if(PR[mid]){await F.deleteDoc(r);delete PR[mid]}else{await F.setDoc(r,{at:Date.now()});PR[mid]=1}}
+  catch(e){return alert("Gagal menyimpan: "+e.message)}
+  mat(mid,cid);
+};
+
+// Ringkasan belajar di halaman Riwayat
+function summary(s){
+  const A=s.docs.map(d=>d.data()),done=Object.keys(PR).length;
+  if(!A.length&&!done)return"";
+  const avg=A.length?Math.round(A.reduce((n,a)=>n+a.score,0)/A.length):0;
+  const days=new Set(A.map(a=>new Date(a.at).toDateString()));
+  let streak=0;const t=new Date();
+  if(!days.has(t.toDateString()))t.setDate(t.getDate()-1);
+  while(days.has(t.toDateString())){streak++;t.setDate(t.getDate()-1)}
+  const b=(x,l)=>`<div><b>${x}</b><small>${l}</small></div>`;
+  return`<div class="sum">${b(A.length,"Latihan terakhir")}${b(avg,"Rata-rata skor")}${b(streak,"Hari beruntun")}${b(done,"Materi selesai")}</div>`;
+}
